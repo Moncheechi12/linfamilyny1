@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>紐約 & 佛羅里達 MINI TOUR 行程助手 (Firebase 雲端同步版)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        fujiBlue: '#3B7AAE',
+                        warmGray: '#F5F5F4',
+                        snowWhite: '#FAFAFA'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F5F5F4;
+            background-image: 
+                radial-gradient(#3B7AAE 1px, transparent 0),
+                radial-gradient(#3B7AAE 1px, #F5F5F4 0);
+            background-size: 24px 24px;
+            background-position: 0 0, 12px 12px;
+        }
+        .graffiti-bg { position: relative; }
+        .graffiti-bg::before {
+            content: "NYC ★ FL";
+            position: absolute;
+            top: 10px;
+            right: -20px;
+            font-size: 4rem;
+            font-weight: 900;
+            color: rgba(59, 122, 174, 0.04);
+            transform: rotate(-15deg);
+            z-index: 0;
+            pointer-events: none;
+            font-family: 'Impact', sans-serif;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="text-gray-800 pb-24 font-sans antialiased">
+
+    <header class="bg-fujiBlue text-white pt-6 pb-8 px-4 rounded-b-[2rem] shadow-lg text-center relative overflow-hidden">
+        <div class="absolute -right-8 -top-8 w-24 h-24 bg-white opacity-10 rounded-full"></div>
+        <div class="absolute -left-6 -bottom-6 w-20 h-20 bg-white opacity-10 rounded-full"></div>
+        <span class="text-xs uppercase tracking-widest bg-white/20 px-3 py-1 rounded-full font-bold">Summer 2026</span>
+        <h1 class="text-2xl font-black mt-2 tracking-wide"><i class="fa-solid fa-plane-departure mr-2"></i>紐約 & 佛州 MINI TOUR</h1>
+        <p class="text-sm opacity-90 mt-1">11天美東夢幻縱斷之旅 🇺🇸 (雲端同步)</p>
+    </header>
+
+    <main class="max-w-md mx-auto px-4 mt-6 space-y-6 relative z-10">
+
+        <section class="grid grid-cols-1 gap-3">
+            <button onclick="openLedgerModal()" class="w-full bg-amber-500 hover:bg-amber-600 active:scale-98 text-white font-black py-4 px-6 rounded-2xl shadow-md flex items-center justify-center gap-3 text-lg transition">
+                <i class="fa-solid fa-calculator-combined text-xl animate-bounce"></i> 💰 團員智慧記帳與直顯分帳
+            </button>
+        </section>
+
+        <section class="bg-snowWhite rounded-3xl p-5 shadow-md border-2 border-dashed border-fujiBlue/40">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <div class="w-7 h-7 rounded-lg bg-emerald-100 flex items-center justify-center text-emerald-600"><i class="fa-solid fa-comments-dollar"></i></div>
+                    <h3 class="font-black text-base text-gray-900">隨身財務 & 匯率速查</h3>
+                </div>
+                <button onclick="fetchExchangeRate()" class="text-xs text-fujiBlue font-bold bg-white border border-gray-200 px-2 py-1 rounded-lg hover:bg-gray-50 active:scale-95 transition">
+                    <i class="fa-solid fa-arrows-rotate mr-1"></i>更新匯率
+                </button>
+            </div>
+            <div class="bg-fujiBlue text-white rounded-2xl p-3 text-center shadow-sm">
+                <p class="text-xl font-black">1 USD = <span id="current-rate" class="text-yellow-300">32.00</span> TWD</p>
+            </div>
+        </section>
+
+        <div id="itinerary-container" class="space-y-6">
+            <p class="text-center text-sm text-gray-400 py-8"><i class="fa-solid fa-circle-notch animate-spin mr-2"></i>正在連線 Firebase 雲端資料庫...</p>
+        </div>
+
+    </main>
+
+    <div id="edit-event-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 hidden">
+        <div class="bg-white rounded-3xl w-full max-w-md shadow-2xl flex flex-col overflow-hidden">
+            <div class="bg-fujiBlue text-white p-4 flex justify-between items-center">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                    <h3 class="font-black text-base">編輯行程事件項目</h3>
+                </div>
+                <button onclick="closeEditModal()" class="text-white hover:opacity-70 text-xl"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="p-4 space-y-3 text-xs">
+                <input type="hidden" id="edit-day-idx">
+                <input type="hidden" id="edit-event-idx">
+                
+                <div class="grid grid-cols-2 gap-2">
+                    <div>
+                        <label class="font-bold text-gray-500 block mb-1">時間提示</label>
+                        <input type="text" id="edit-time" class="w-full border border-gray-300 rounded-lg p-2 focus:outline-fujiBlue">
+                    </div>
+                    <div>
+                        <label class="font-bold text-gray-500 block mb-1">類別標籤</label>
+                        <select id="edit-type" class="w-full border border-gray-300 rounded-lg p-2 focus:outline-fujiBlue font-bold">
+                            <option value="景點">景點</option>
+                            <option value="食物">食物</option>
+                            <option value="交通">交通</option>
+                            <option value="酒店">酒店</option>
+                            <option value="購物">購物</option>
+                            <option value="活動">活動</option>
+                            <option value="樂園">樂園</option>
+                            <option value="移防">移防</option>
+                            <option value="歸途">歸途</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="font-bold text-gray-500 block mb-1">項目名稱</label>
+                    <input type="text" id="edit-name" class="w-full border border-gray-300 rounded-lg p-2 focus:outline-fujiBlue font-bold text-gray-800">
+                </div>
+
+                <div>
+                    <label class="font-bold text-gray-500 block mb-1">詳細說明/備忘錄 (支援換行)</label>
+                    <textarea id="edit-desc" rows="4" class="w-full border border-gray-300 rounded-lg p-2 focus:outline-fujiBlue leading-relaxed text-gray-600"></textarea>
+                </div>
+
+                <div>
+                    <label class="font-bold text-gray-500 block mb-1">相關參考網址 (選填)</label>
+                    <input type="url" id="edit-url" placeholder="https://..." class="w-full border border-gray-300 rounded-lg p-2 focus:outline-fujiBlue font-mono">
+                </div>
+
+                <div class="pt-2 flex gap-2">
+                    <button onclick="closeEditModal()" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold py-2.5 rounded-xl transition">取消</button>
+                    <button onclick="saveEventChanges()" class="flex-1 bg-fujiBlue hover:bg-blue-600 text-white font-black py-2.5 rounded-xl transition shadow-md">儲存修改</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="ledger-modal" class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 hidden">
+        <div class="bg-white rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl flex flex-col">
+            
+            <div class="bg-amber-500 text-white p-4 rounded-t-3xl flex justify-between items-center sticky top-0 z-10 shadow-sm">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-wallet text-lg"></i>
+                    <h3 class="font-black text-base">四人自訂分帳本 (TIM, MONICA, JOJO, ANDY)</h3>
+                </div>
+                <button onclick="closeLedgerModal()" class="text-white hover:opacity-70 text-xl p-1"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <div class="p-4 space-y-4 flex-1">
+                <div class="bg-stone-50 border border-stone-200 rounded-2xl p-3 space-y-3">
+                    <p class="text-xs font-black text-stone-500 uppercase tracking-wider"><i class="fa-solid fa-plus-circle text-amber-500 mr-1"></i> 新增一筆消費項目</p>
+                    
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="text-[11px] font-bold text-gray-400 block mb-0.5">品項/內容</label>
+                            <input type="text" id="expense-item" placeholder="例如：計程車" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white focus:outline-amber-500">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-bold text-gray-400 block mb-0.5">金額 (美金 USD)</label>
+                            <input type="number" id="expense-amount" placeholder="0.00" step="0.01" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white font-mono focus:outline-amber-500">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="text-[11px] font-bold text-gray-400 block mb-0.5">誰負責墊錢？</label>
+                        <select id="expense-payer" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-white font-bold text-gray-700 focus:outline-amber-500">
+                            <option value="TIM">TIM</option>
+                            <option value="MONICA">MONICA</option>
+                            <option value="JOJO">JOJO</option>
+                            <option value="ANDY">ANDY</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-white border border-gray-200 rounded-xl p-2.5">
+                        <label class="text-[11px] font-bold text-amber-600 block mb-1.5"><i class="fa-solid fa-user-group mr-1"></i> 哪些人分攤這筆錢？</label>
+                        <div class="grid grid-cols-4 gap-2 text-xs">
+                            <label class="flex items-center gap-1 bg-stone-50 p-1.5 rounded-lg border border-stone-200 cursor-pointer select-none font-bold text-gray-700">
+                                <input type="checkbox" id="share-TIM" checked class="w-3.5 h-3.5 accent-amber-500"> TIM
+                            </label>
+                            <label class="flex items-center gap-1 bg-stone-50 p-1.5 rounded-lg border border-stone-200 cursor-pointer select-none font-bold text-gray-700">
+                                <input type="checkbox" id="share-MONICA" checked class="w-3.5 h-3.5 accent-amber-500"> MONICA
+                            </label>
+                            <label class="flex items-center gap-1 bg-stone-50 p-1.5 rounded-lg border border-stone-200 cursor-pointer select-none font-bold text-gray-700">
+                                <input type="checkbox" id="share-JOJO" checked class="w-3.5 h-3.5 accent-amber-500"> JOJO
+                            </label>
+                            <label class="flex items-center gap-1 bg-stone-50 p-1.5 rounded-lg border border-stone-200 cursor-pointer select-none font-bold text-gray-700">
+                                <input type="checkbox" id="share-ANDY" checked class="w-3.5 h-3.5 accent-amber-500"> ANDY
+                            </label>
+                        </div>
+                    </div>
+
+                    <button onclick="addExpenseRecord()" class="w-full text-xs bg-amber-500 hover:bg-amber-600 text-white font-black py-2.5 rounded-xl transition active:scale-95 shadow-md">
+                        <i class="fa-solid fa-check mr-1"></i>確認加入帳目
+                    </button>
+                </div>
+
+                <div class="bg-indigo-900 text-white rounded-2xl p-4 shadow-inner space-y-3">
+                    <div class="flex justify-between items-center border-b border-white/20 pb-2">
+                        <p class="text-xs font-black tracking-wider text-indigo-200"><i class="fa-solid fa-arrows-turn-to-dots mr-1"></i> 最終轉帳清算指引 (台幣 TWD)</p>
+                        <span class="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-mono" id="ledger-rate-display">匯率: --.--</span>
+                    </div>
+                    
+                    <div id="direct-transfer-list" class="space-y-2 py-1"></div>
+
+                    <div class="pt-2 border-t border-white/10">
+                        <button onclick="copySplitToLine()" class="w-full bg-emerald-500 hover:bg-emerald-600 active:scale-95 text-white font-black py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs transition shadow-md">
+                            <i class="fa-brands fa-line text-lg"></i> 🟢 複製 LINE 直接轉帳報告
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-1">
+                    <p class="text-xs font-black text-gray-400 uppercase tracking-wider mb-1"><i class="fa-solid fa-list-ul mr-1"></i> 本次流水帳明細</p>
+                    <div id="ledger-history-list" class="space-y-1.5 max-h-[160px] overflow-y-auto pr-1 text-xs"></div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <nav class="fixed bottom-4 left-4 right-4 bg-fujiBlue/95 backdrop-blur-md rounded-2xl shadow-2xl py-2 px-3 flex justify-between items-center z-50 max-w-md mx-auto border border-white/20">
+        <div class="flex justify-between w-full overflow-x-auto no-scrollbar gap-1 text-white">
+            <a href="#day1" class="flex flex-col items-center px-2.5 py-1 rounded-xl active:bg-white/20 text-center min-w-[50px]"><span class="text-[10px] font-bold">D1</span><i class="fa-solid fa-plane-arrival text-xs mt-0.5"></i></a>
+            <a href="#day2" class="flex flex-col items-center px-2.5 py-1 rounded-xl active:bg-white/20 text-center min-w-[50px]"><span class="text-[10px] font-bold">D2-3</span><i class="fa-solid fa-bag-shopping text-xs mt-0.5"></i></a>
+            <a href="#day4" class="flex flex-col items-center px-2.5 py-1 rounded-xl active:bg-white/20 text-center min-w-[50px]"><span class="text-[10px] font-bold">D4-5</span><i class="fa-solid fa-city text-xs mt-0.5"></i></a>
+            <a href="#day6" class="flex flex-col items-center px-2.5 py-1 rounded-xl active:bg-white/20 text-center min-w-[50px]"><span class="text-[10px] font-bold">D6</span><i class="fa-solid fa-sun text-xs mt-0.5"></i></a>
+            <a href="#day7" class="flex flex-col items-center px-2.5 py-1 rounded-xl active:bg-white/20 text-center min-w-[50px]"><span class="text-[10px] font-bold">D7-8</span><i class="fa-solid fa-fort-awesome text-xs mt-0.5"></i></a>
+            <a href="#day9" class="flex flex-col items-center px-2.5 py-1 rounded-xl active:bg-white/20 text-center min-w-[50px]"><span class="text-[10px] font-bold">D9-10</span><i class="fa-solid fa-rocket text-xs mt-0.5"></i></a>
+            <a href="#day11" class="flex flex-col items-center px-2.5 py-1 rounded-xl active:bg-white/20 text-center min-w-[50px]"><span class="text-[10px] font-bold">D11</span><i class="fa-solid fa-house text-xs mt-0.5"></i></a>
+        </div>
+    </nav>
+
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+
+    <script>
+        // ------------------ ⚠️ 請在下方換成你的 Firebase 金鑰 ------------------
+        const firebaseConfig = {
+  apiKey: "AIzaSyB-ct1XXVFUphomJ7x2ZgPIYNgaLwOt4vk",
+  authDomain: "linfamilyny-89786.firebaseapp.com",
+  projectId: "linfamilyny-89786",
+  storageBucket: "linfamilyny-89786.firebasestorage.app",
+  messagingSenderId: "1056469544584",
+  appId: "1:1056469544584:web:be64065dc395478266393d",
+  measurementId: "G-62EWNPY630"
+};
+        // ---------------------------------------------------------------------
+
+        // 初始化 Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        let currentUsdRate = 32.00;
+        const members = ["TIM", "MONICA", "JOJO", "ANDY"];
+        let ledgerData = [];
+        let itineraryData = [];
+
+        const typeIcons = {
+            "景點": "fa-monument", "食物": "fa-utensils", "交通": "fa-plane",
+            "酒店": "fa-hotel", "購物": "fa-bag-shopping", "活動": "fa-church",
+            "樂園": "fa-wand-magic-sparkles", "移防": "fa-car", "歸途": "fa-house"
+        };
+        const typeColors = {
+            "景點": "bg-emerald-100 text-emerald-500", "食物": "bg-orange-100 text-orange-500",
+            "交通": "bg-blue-100 text-fujiBlue", "酒店": "bg-purple-100 text-purple-500",
+            "購物": "bg-pink-100 text-pink-500", "活動": "bg-indigo-100 text-indigo-500",
+            "樂園": "bg-red-100 text-red-500", "移防": "bg-cyan-100 text-cyan-600",
+            "歸途": "bg-stone-100 text-stone-600"
+        };
+
+        // 預設 11 天核心行程資料庫
+        const defaultItinerary = [
+            {
+                id: "day1", date: "07/23 (二)", title: "DAY 1 台北 ➔ 紐約", tag: "啟程", tagColor: "bg-fujiBlue",
+                events: [
+                    { time: "17:30", type: "交通", name: "中華航空 CI 012", desc: "桃園(TPE) 直飛 紐約(JFK) 20:50 抵達。", url: "" },
+                    { time: "", type: "食物", name: "機上用餐", desc: "高空享用精美航空餐點。", url: "" },
+                    { time: "", type: "酒店", name: "Jersey City AirBnB", desc: "📍 3611 John F. Kennedy Blvd, Jersey City, NJ\n⚠️絕對不能在室內與陽台抽菸！", url: "" }
+                ]
+            },
+            {
+                id: "day2", date: "07/24 (三)", title: "DAY 2 狂歡購物與家族晚宴", tag: "購物", tagColor: "bg-red-500",
+                events: [
+                    { time: "12hr 用車", type: "購物", name: "Woodbury Common Premium Outlets", desc: "美東最大奧特萊斯，全天自由血拼。", url: "https://www.premiumoutlets.com/outlet/woodbury-common" },
+                    { time: "18:00", type: "食物", name: "Jongro BBQ (與 Caitlin 家人晚餐)", desc: "曼哈頓超人氣正宗韓式烤肉，車輛送到餐廳後即離開。", url: "" }
+                ]
+            },
+            {
+                id: "day3", date: "07/25 (四)", title: "DAY 3 浪漫布魯克林婚禮", tag: "活動", tagColor: "bg-purple-500",
+                events: [
+                    { time: "15:00 出發", type: "活動", name: "Michelle’s Wedding @ 26 Bridge", desc: "位於布魯克林的時尚婚禮宴會場。16:30 儀式正式開始。\n💡回程需自行返回旅館。", url: "" }
+                ]
+            },
+            {
+                id: "day4", date: "07/26 (五)", title: "DAY 4 經典曼哈頓下城巡禮", tag: "景點", tagColor: "bg-emerald-500",
+                events: [
+                    { time: "12hr 用車", type: "景點", name: "經典曼哈頓地標群", desc: "自由女神遊船（不上島）、華爾街、金牛銅雕、911紀念公園、漂浮公園、第五大道、時代廣場。", url: "" },
+                    { time: "", type: "食物", name: "午餐: Olive Garden / 晚餐: Applebee's", desc: "中午享用美式義大利美食，晚餐品嚐經典美式家庭風味。", url: "" }
+                ]
+            },
+            {
+                id: "day5", date: "07/27 (六)", title: "DAY 5 文青紐約與世界之巔", tag: "景點", tagColor: "bg-emerald-500",
+                events: [
+                    { time: "12hr 用車", type: "景點", name: "文青景點 & 世界貿易中心", desc: "華盛頓廣場、紐約大學、格林威治村、高架鐵道公園、雀兒喜市場、布魯克林大橋。終點登上 One World Observatory 觀景台！", url: "" },
+                    { time: "", type: "食物", name: "午餐: Dallas BBQ / 晚餐: 阿甘蝦 (Bubba Gump)", desc: "中午享受美式大份量BBQ烤肋排，晚餐吃澎湃海鮮。", url: "" }
+                ]
+            },
+            {
+                id: "day6", date: "07/28 (日)", title: "DAY 6 飛向陽光佛羅里達", tag: "移防", tagColor: "bg-blue-500",
+                events: [
+                    { time: "09:30", type: "交通", name: "達美航空 DL2019 (JFK ➔ MCO)", desc: "直達度假天堂奧蘭多。抵達時間 12:24。內陸行李費需現場支付。", url: "" },
+                    { time: "", type: "交通", name: "奧蘭多機場取車自駕", desc: "租用兩台車：12人座大客車 Ford Transit + SUV Nissan Rogue。", url: "" },
+                    { time: "", type: "酒店", name: "Aqua Sol, Hilton Vacation Club", desc: "📍 17777 Bali Boulevard, Winter Garden, FL", url: "" }
+                ]
+            },
+            {
+                id: "day7", date: "07/29 (一)", title: "DAY 7 迪士尼動物王裝探險", tag: "樂園", tagColor: "bg-red-500",
+                events: [
+                    { time: "全天", type: "樂園", name: "Disney's Animal Kingdom", desc: "探索聖母峰過山車與潘朵拉阿凡達世界。午餐於園區內自理。", url: "" }
+                ]
+            },
+            {
+                id: "day8", date: "07/30 (二)", title: "DAY 8 全新環球影城 Epic Universe", tag: "樂園", tagColor: "bg-red-500",
+                events: [
+                    { time: "全天", type: "樂園", name: "Universal Epic Universe", desc: "制霸環球影城全新落成、最頂級科技的第四大主題樂園！", url: "" }
+                ]
+            },
+            {
+                id: "day9", date: "07/31 (三)", title: "DAY 9 奧蘭多血拼與巴西烤肉", tag: "購物", tagColor: "bg-pink-500",
+                events: [
+                    { time: "全天", type: "購物", name: "Orlando International Premium Outlets", desc: "佛州超好買的戶外型奧特萊斯，瘋狂補貨運動名牌。", url: "https://www.premiumoutlets.com/outlet/orlando-international" },
+                    { time: "18:30", type: "食物", name: "Texas de Brazil", desc: "極致奢華的現切窯烤巴西烤肉吃到飽，犒賞血拼的一天！", url: "" }
+                ]
+            },
+            {
+                id: "day10", date: "08/01 (四)", title: "DAY 10 太空總署終極解密", tag: "景點", tagColor: "bg-emerald-500",
+                events: [
+                    { time: "全天", type: "景點", name: "Kennedy Space Center", desc: "造訪 NASA 基地，近距離朝聖亞特蘭提斯號太空梭與土星五號火箭！", url: "" }
+                ]
+            },
+            {
+                id: "day11", date: "08/02 (五)", title: "DAY 11 滿載回憶 經 SFO 返台", tag: "歸途", tagColor: "bg-gray-500",
+                events: [
+                    { time: "10:00", type: "交通", name: "聯合航空 UA2017", desc: "奧蘭多機場 (MCO) ➔ 舊金山機場 (SFO)，12:44 抵達。", url: "" },
+                    { time: "14:40", type: "交通", name: "聯合航空 UA871", desc: "舊金山 (SFO) ➔ 台灣桃園國際機場 (TPE)，預計隔日 18:45 抵達。", url: "" }
+                ]
+            }
+        ];
+
+        // ------------------ Firebase 資料同步監聽 ------------------
+        function initFirebaseSync() {
+            // 監聽並讀取行程資料
+            database.ref('itinerary').on('value', (snapshot) => {
+                const data = snapshot.val();
+                if (!data) {
+                    database.ref('itinerary').set(defaultItinerary);
+                    itineraryData = defaultItinerary;
+                } else {
+                    itineraryData = data;
+                }
+                renderItinerary();
+            });
+
+            // 監聽並讀取記帳資料
+            database.ref('ledger').on('value', (snapshot) => {
+                const data = snapshot.val();
+                ledgerData = data ? Object.values(data) : [];
+                if (document.getElementById('ledger-modal').classList.contains('hidden') === false) {
+                    calculateFinances();
+                }
+            });
+        }
+
+        // 行程畫面動態渲染
+        function renderItinerary() {
+            const container = document.getElementById('itinerary-container'); 
+            container.innerHTML = '';
+            
+            itineraryData.forEach((day, dayIdx) => {
+                const daySection = document.createElement('section');
+                daySection.id = day.id;
+                daySection.className = "graffiti-bg bg-snowWhite rounded-3xl p-5 shadow-md border border-gray-200/60";
+                let eventsHtml = '';
+                
+                if (day.events) {
+                    day.events.forEach((ev, evIdx) => {
+                        const iconClass = typeIcons[ev.type] || "fa-location-dot";
+                        const colorClass = typeColors[ev.type] || "bg-gray-100 text-gray-500";
+                        
+                        eventsHtml += `
+                            <div class="flex gap-3 group relative">
+                                <div class="flex flex-col items-center">
+                                    <div class="w-8 h-8 rounded-full ${colorClass} flex items-center justify-center text-xs shadow-xs"><i class="fa-solid ${iconClass}"></i></div>
+                                </div>
+                                <div class="flex-1 bg-white p-3 rounded-2xl shadow-xs border border-gray-100 relative group">
+                                    <button onclick="openEditModal(${dayIdx}, ${evIdx})" class="absolute top-2 right-2 text-[11px] font-bold text-fujiBlue bg-blue-50 border border-blue-200 hover:bg-fujiBlue hover:text-white px-2 py-0.5 rounded-lg opacity-80 group-hover:opacity-100 transition shadow-xs">
+                                        <i class="fa-solid fa-pen mr-0.5"></i> 編輯
+                                    </button>
+                                    
+                                    <div class="flex justify-between items-center pr-12">
+                                        <span class="text-[10px] font-bold bg-gray-50 text-gray-600 px-2 py-0.5 rounded">${ev.type}</span>
+                                        <span class="text-[10px] font-mono text-gray-400">${ev.time || ''}</span>
+                                    </div>
+                                    <h4 class="font-bold mt-1 text-sm text-gray-900">${ev.name}</h4>
+                                    <p class="text-xs text-gray-500 mt-1 whitespace-pre-line leading-relaxed">${ev.desc || ''}</p>
+                                    ${ev.url ? `<a href="${ev.url}" target="_blank" class="inline-block text-[11px] text-fujiBlue font-bold mt-2 hover:underline"><i class="fa-solid fa-link mr-1"></i>官方網站連結</a>` : ''}
+                                </div>
+                            </div>`;
+                    });
+                }
+                
+                daySection.innerHTML = `<div class="flex justify-between items-center border-b border-gray-200 pb-3 mb-4"><div><span class="text-xs font-bold text-fujiBlue tracking-wider">${day.date}</span><h2 class="text-xl font-black text-gray-900">${day.title}</h2></div><span class="${day.tagColor} text-white text-xs px-2.5 py-1 rounded-full font-black">${day.tag}</span></div><div class="space-y-4">${eventsHtml}</div>`;
+                container.appendChild(daySection);
+            });
+        }
+
+        // 開啟編輯行程視窗
+        function openEditModal(dayIdx, evIdx) {
+            const ev = itineraryData[dayIdx].events[evIdx];
+            document.getElementById('edit-day-idx').value = dayIdx;
+            document.getElementById('edit-event-idx').value = evIdx;
+            document.getElementById('edit-time').value = ev.time || '';
+            document.getElementById('edit-type').value = ev.type;
+            document.getElementById('edit-name').value = ev.name;
+            document.getElementById('edit-desc').value = ev.desc || '';
+            document.getElementById('edit-url').value = ev.url || '';
+            document.getElementById('edit-event-modal').classList.remove('hidden');
+        }
+
+        function closeEditModal() {
+            document.getElementById('edit-event-modal').classList.add('hidden');
+        }
+
+        // 儲存行程變更至 Firebase
+        function saveEventChanges() {
+            const dayIdx = document.getElementById('edit-day-idx').value;
+            const evIdx = document.getElementById('edit-event-idx').value;
+            
+            itineraryData[dayIdx].events[evIdx] = {
+                time: document.getElementById('edit-time').value.trim(),
+                type: document.getElementById('edit-type').value,
+                name: document.getElementById('edit-name').value.trim() || "未命名項目",
+                desc: document.getElementById('edit-desc').value.trim(),
+                url: document.getElementById('edit-url').value.trim()
+            };
+
+            database.ref('itinerary').set(itineraryData);
+            closeEditModal();
+        }
+
+        // ------------------ 智慧分帳記帳系統 ------------------
+        function openLedgerModal() {
+            document.getElementById('ledger-modal').classList.remove('hidden');
+            document.getElementById('ledger-rate-display').innerText = `目前匯率: ${currentUsdRate.toFixed(2)}`;
+            calculateFinances();
+        }
+
+        function closeLedgerModal() {
+            document.getElementById('ledger-modal').classList.add('hidden');
+        }
+
+        // 新增帳目紀錄到 Firebase
+        function addExpenseRecord() {
+            const itemInput = document.getElementById('expense-item');
+            const amountInput = document.getElementById('expense-amount');
+            const payerSelect = document.getElementById('expense-payer');
+
+            const item = itemInput.value.trim();
+            const usdAmount = parseFloat(amountInput.value);
+
+            if(!item || isNaN(usdAmount) || usdAmount <= 0) {
+                alert("請正確填寫品項名稱與金額！"); return;
+            }
+
+            let selectedSharers = [];
+            members.forEach(name => {
+                if(document.getElementById(`share-${name}`).checked) selectedSharers.push(name);
+            });
+
+            if(selectedSharers.length === 0) {
+                alert("這筆錢至少要勾選一個人來分攤負責喔！"); return;
+            }
+
+            const totalTwd = Math.round(usdAmount * currentUsdRate);
+            const recordId = Date.now().toString();
+            
+            const record = {
+                id: recordId, item: item, usd: usdAmount, twd: totalTwd,
+                payer: payerSelect.value, sharers: selectedSharers,
+                rate: currentUsdRate, timeStr: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+            };
+
+            database.ref('ledger/' + recordId).set(record);
+
+            itemInput.value = ''; amountInput.value = '';
+            members.forEach(name => document.getElementById(`share-${name}`).checked = true);
+        }
+
+        // 從 Firebase 刪除記帳
+        function deleteExpense(id) {
+            database.ref('ledger/' + id).remove();
+        }
+
+        function getSettleMatrix() {
+            let totalPaid = { TIM: 0, MONICA: 0, JOJO: 0, ANDY: 0 };
+            let totalOwe = { TIM: 0, MONICA: 0, JOJO: 0, ANDY: 0 };
+
+            ledgerData.forEach(rec => {
+                totalPaid[rec.payer] += rec.twd;
+                const sharerCount = rec.sharers ? rec.sharers.length : 0;
+                if(sharerCount > 0) {
+                    const perSharerTwd = rec.twd / sharerCount;
+                    rec.sharers.forEach(sharer => { totalOwe[sharer] += perSharerTwd; });
+                }
+            });
+
+            let balances = members.map(name => ({
+                name: name,
+                bal: totalPaid[name] - Math.round(totalOwe[name])
+            }));
+
+            let creditors = balances.filter(b => b.bal > 0).sort((a,b) => b.bal - a.bal);
+            let debtors = balances.filter(b => b.bal < 0).sort((a,b) => a.bal - b.bal);
+
+            let instructions = [];
+            let dIdx = 0, cIdx = 0;
+
+            while(dIdx < debtors.length && cIdx < creditors.length) {
+                let debtor = debtors[dIdx];
+                let creditor = creditors[cIdx];
+                let amount = Math.min(Math.abs(debtor.bal), creditor.bal);
+
+                if(amount > 0.5) {
+                    instructions.push({ from: debtor.name, to: creditor.name, amount: Math.round(amount) });
+                }
+
+                debtor.bal += amount;
+                creditor.bal -= amount;
+
+                if(Math.abs(debtor.bal) < 1) dIdx++;
+                if(creditor.bal < 1) cIdx++;
+            }
+            return instructions;
+        }
+
+        function calculateFinances() {
+            const transferContainer = document.getElementById('direct-transfer-list');
+            transferContainer.innerHTML = '';
+
+            if(ledgerData.length === 0) {
+                transferContainer.innerHTML = `<p class="text-indigo-200 text-center py-4 text-xs italic">暫無記帳數據，快在上方新增第一筆消費吧！</p>`;
+            } else {
+                const routes = getSettleMatrix();
+                if(routes.length === 0) {
+                    transferContainer.innerHTML = `
+                        <div class="bg-emerald-500/20 border border-emerald-500/40 rounded-xl p-3 text-center text-xs text-emerald-300 font-bold">
+                            🎉 目前大家代墊金額完美打平，全部兩清！
+                        </div>`;
+                } else {
+                    routes.forEach(route => {
+                        const row = document.createElement('div');
+                        row.className = "flex items-center justify-between bg-white/10 border border-white/10 rounded-xl p-2.5 text-xs tracking-wide";
+                        row.innerHTML = `
+                            <div class="flex items-center gap-1.5">
+                                <span class="bg-red-500 text-white font-black px-2 py-0.5 rounded-md shadow-xs">${route.from}</span>
+                                <span class="text-indigo-300"><i class="fa-solid fa-arrow-right-long"></i> 轉帳給</span>
+                                <span class="bg-emerald-500 text-white font-black px-2 py-0.5 rounded-md shadow-xs">${route.to}</span>
+                            </div>
+                            <div class="text-right">
+                                <span class="font-mono font-black text-yellow-300 text-sm">$${route.amount.toLocaleString('zh-TW')}</span> <span class="text-[10px] text-indigo-200">元</span>
+                            </div>`;
+                        transferContainer.appendChild(row);
+                    });
+                }
+            }
+
+            const listContainer = document.getElementById('ledger-history-list');
+            listContainer.innerHTML = '';
+            if(ledgerData.length === 0) {
+                listContainer.innerHTML = `<p class="text-gray-400 text-center py-4 text-xs">目前暫無任何記帳資料。</p>`;
+                return;
+            }
+
+            [...ledgerData].reverse().forEach(rec => {
+                const div = document.createElement('div');
+                div.className = "flex justify-between items-center bg-white p-2 rounded-xl border border-gray-100 shadow-2xs";
+                const sharersTag = rec.sharers ? ((rec.sharers.length === 4) ? '全員' : rec.sharers.join(',')) : '無';
+                div.innerHTML = `
+                    <div class="flex-1 pr-2">
+                        <p class="font-bold text-gray-800 text-[12px]">${rec.item} <span class="text-[10px] font-mono text-gray-400">($${rec.usd} USD)</span></p>
+                        <p class="text-[10px] text-gray-400">${rec.timeStr || ''} · <span class="font-bold text-amber-600">${rec.payer}</span> 墊 · 分攤: <span class="bg-stone-100 px-1 text-stone-600 font-bold rounded">${sharersTag}</span></p>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <span class="font-mono font-bold text-gray-900">$${rec.twd}</span>
+                        <button onclick="deleteExpense('${rec.id}')" class="text-gray-300 hover:text-red-500 p-1"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>`;
+                listContainer.appendChild(div);
+            });
+        }
+
+        function copySplitToLine() {
+            if(ledgerData.length === 0) {
+                alert("目前沒有帳目可以複製喔！"); return;
+            }
+            let text = `🇺🇸 【紐約 & 佛州 MINI TOUR】旅費最終轉帳清算報告\n`;
+            text += `=========================\n`;
+            const routes = getSettleMatrix();
+            if(routes.length === 0) {
+                text += `✅ 經過精算，大家代墊費用已完全兩清，不需互轉！\n`;
+            } else {
+                text += `📢 【請依照以下指引直接完成轉帳】\n\n`;
+                routes.forEach(route => {
+                    text += ` 💵 🟥 ${route.from} ➡️ 轉給 🟩 ${route.to}： NT$ ${route.amount.toLocaleString('zh-TW')} 元\n`;
+                });
+            }
+            text += `=========================\n`;
+            text += `帳目已依每筆消費實際「自訂分攤名單」計算完畢！請大家抽空匯款並在群組回覆唷，感恩！ ❤️`;
+
+            navigator.clipboard.writeText(text).then(() => {
+                alert("🟢 轉帳報告已成功複製！快去貼到 LINE 群組催款吧！");
+            }).catch(() => { alert("複製失敗，請手動複製。"); });
+        }
+
+        async function fetchExchangeRate() {
+            const rateText = document.getElementById('current-rate');
+            try {
+                const response = await fetch('https://open.er-api.com/v6/latest/USD');
+                const data = await response.json(); const rate = data.rates.TWD;
+                if (rate) { currentUsdRate = rate; rateText.innerText = rate.toFixed(2); }
+            } catch (error) { currentUsdRate = 32.00; rateText.innerText = "32.00"; }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initFirebaseSync();
+            fetchExchangeRate();
+        });
+    </script>
+</body>
+</html>
